@@ -1,0 +1,832 @@
+{
+  "name": "AI job-search agent (NVIDIA Nemotron)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "63eb8a06-1909-4121-8008-22c4350f5402",
+      "name": "Every morning at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        560
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b91cadd5-8d42-4f7b-a63b-bc749f628648",
+      "name": "Run now (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "h3",
+              "name": "what",
+              "value": "fresher",
+              "type": "string"
+            },
+            {
+              "id": "h4",
+              "name": "where",
+              "value": "India",
+              "type": "string"
+            },
+            {
+              "id": "h5",
+              "name": "resume",
+              "value": "PASTE YOUR RESUME AS PLAIN TEXT HERE",
+              "type": "string"
+            },
+            {
+              "id": "h6",
+              "name": "keep_top",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "h7",
+              "name": "follow_up_after_days",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "h8",
+              "name": "adzuna_app_id",
+              "value": "YOUR_ADZUNA_APP_ID",
+              "type": "string"
+            },
+            {
+              "id": "h9",
+              "name": "sheet_id",
+              "value": "PASTE_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "h10",
+              "name": "model",
+              "value": "nvidia/nemotron-3.5-lightning-30b-a3b",
+              "type": "string"
+            },
+            {
+              "id": "h11",
+              "name": "max_days_old",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "h12",
+              "name": "nvidia_key",
+              "value": "PASTE_nvapi_KEY_HERE",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d61d5ab6-7605-49c1-8ef1-97d24aa85db7",
+      "name": "Your settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        256,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.adzuna.com/v1/api/jobs/in/search/1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "app_id",
+              "value": "={{ $json.adzuna_app_id }}"
+            },
+            {
+              "name": "what",
+              "value": "={{ $json.what }}"
+            },
+            {
+              "name": "where",
+              "value": "={{ $json.where }}"
+            },
+            {
+              "name": "max_days_old",
+              "value": "={{ $json.max_days_old }}"
+            },
+            {
+              "name": "results_per_page",
+              "value": "50"
+            },
+            {
+              "name": "sort_by",
+              "value": "date"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "275f2919-4578-4b4c-b73b-3b7f3fad3964",
+      "name": "1 New fresher jobs (last 24 h)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        656
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "LRBCYk2hD87e2pAU",
+          "name": "Query Auth account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const settings = $('Your settings').first().json;\nconst res = $input.first().json.results || [];\nif (!res.length) return [];\nconst cut = (s, n) => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, n);\nconst jobs = res.map((r, i) => ({\n  id: i + 1,\n  title: cut(r.title, 120),\n  company: cut(r.company?.display_name, 80),\n  place: cut(r.location?.display_name, 80),\n  link: r.redirect_url || '',\n  about: cut(r.description, 500)\n}));\nconst list = jobs.map(j => `${j.id}. ${j.title} | ${j.company} | ${j.place} | ${j.about.slice(0, 250)}`).join('\\n');\nconst lessons = $getWorkflowStaticData('global').lessons || 'none yet';\nreturn [{ json: { jobs, list, lessons } }];"
+      },
+      "id": "67e09d2c-3215-43bc-8e2c-b898836fa097",
+      "name": "1 Clean the list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ String($('Your settings').first().json.nvidia_key).trim() }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Your settings').first().json.model, max_tokens: 6000, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: `My resume:\\n${$('Your settings').first().json.resume}\\n\\nWhat got replies before: ${$json.lessons}\\n\\nNew jobs from the last 24 hours:\\n${$json.list}\\n\\nScore every job 0-100 for how well I fit it and how likely I am to get a reply. Return ONLY valid JSON with no markdown fences: {\"scores\": [{\"id\": 1, \"score\": 87, \"why\": \"one short line\"}]}` }] }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "b3d6640e-0ed5-400d-afaa-a2ebd4c09aa5",
+      "name": "2 AI: score each job vs my resume",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        944,
+        656
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const clean = t => String(t||'').replace(/<think>[\\s\\S]*?<\\/think>/g,'').trim();\nconst out = it => { const m = it?.json?.choices?.[0]?.message || {}; return clean(m.content || m.reasoning_content || ''); };\nconst first = $input.first();\nconst txt = out(first);\nif (!txt) throw new Error('Empty AI reply. Raw: ' + JSON.stringify(first.json).slice(0, 500));\nlet s = [];\ntry { s = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)).scores || []; } catch (e) { throw new Error('AI did not return valid JSON: ' + txt.slice(0, 300)); }\nconst jobs = $('1 Clean the list').first().json.jobs;\nconst keep = +$('Your settings').first().json.keep_top || 10;\nreturn s\n  .map(x => ({ ...x, id: Number(x.id), score: Number(x.score) || 0 }))\n  .sort((a, b) => b.score - a.score)\n  .slice(0, keep)\n  .map(x => ({ json: { ...jobs.find(j => j.id === x.id), score: x.score, why: x.why } }))\n  .filter(x => x.json.title);"
+      },
+      "id": "bdcf89fd-5f63-49f3-9ceb-0575186d5d81",
+      "name": "2 Keep the top 10",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ String($('Your settings').first().json.nvidia_key).trim() }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Your settings').first().json.model, max_tokens: 2500, temperature: 0.3, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: `Job: ${$json.title} at ${$json.company}\\n${$json.about}\\n\\nMy resume:\\n${$('Your settings').first().json.resume}\\n\\nRewrite my resume for THIS job: same true facts, never invent anything, reorder and reword so the job's keywords appear where they are true. Plain text, one page.` }] }) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "874cae6e-6986-480c-946f-ae8fcad23bc2",
+      "name": "3 AI: rewrite my resume for this job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1376,
+        656
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ String($('Your settings').first().json.nvidia_key).trim() }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Your settings').first().json.model, max_tokens: 400, temperature: 0.5, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: `Job: ${$('2 Keep the top 10').item.json.title} at ${$('2 Keep the top 10').item.json.company}. Why I fit: ${$('2 Keep the top 10').item.json.why}\\nWrite a 3-line message to the recruiter: who I am, the one thing that fits, a polite ask. No buzzwords.` }] }) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "479d1aee-8fbd-4f81-ab94-eef57dfce6ac",
+      "name": "4 AI: write the recruiter message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        656
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const clean = t => String(t||'').replace(/<think>[\\s\\S]*?<\\/think>/g,'').trim();\nconst out = it => { const m = it?.json?.choices?.[0]?.message || {}; return clean(m.content || m.reasoning_content || ''); };\nconst jobs = $('2 Keep the top 10').all();\nconst resumes = $('3 AI: rewrite my resume for this job').all();\nreturn $input.all().map((it, i) => {\n  const job = jobs[i].json;\n  return { json: {\n    date: $now.toFormat('yyyy-MM-dd'), score: job.score, title: job.title, company: job.company,\n    place: job.place, link: job.link, why: job.why,\n    resume: out(resumes[i]), message: out(it),\n    status: 'To apply', applied_on: '', replied: '', follow_up: ''\n  } };\n});"
+      },
+      "id": "65bea71d-63a1-484c-9e51-2e8ff6c92d2c",
+      "name": "6 Make the sheet row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Your settings').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "0d1f017f-0a26-425b-a255-988f57183c5f",
+      "name": "6 Track it all in one sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2048,
+        656
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nujeb0P0VjH3N0ua",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Your settings').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "options": {}
+      },
+      "id": "89551ad5-fa8d-4497-b47e-78ef5cebc45b",
+      "name": "5 Read the sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        496,
+        976
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nujeb0P0VjH3N0ua",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const days = +$('Your settings').first().json.follow_up_after_days || 5;\nreturn $input.all().filter(r => String(r.json.status).trim() === 'Applied' && !r.json.replied && !r.json.follow_up && r.json.applied_on && (Date.now() - new Date(r.json.applied_on)) / 864e5 >= days);"
+      },
+      "id": "47e593f4-1fa6-4b3d-b50c-5ddee2e483a0",
+      "name": "5 No reply in 5 days?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        976
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ String($('Your settings').first().json.nvidia_key).trim() }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Your settings').first().json.model, max_tokens: 300, temperature: 0.5, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: `I applied for ${$json.title} at ${$json.company} on ${$json.applied_on} and sent this: ${$json.message}\\nNo reply yet. Write a 2-line polite follow-up that adds one new reason I fit. No guilt-tripping.` }] }) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "d7cedf80-24db-4668-8e9f-b7d8d6d36c65",
+      "name": "5 AI: write the follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        944,
+        976
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const clean = t => String(t||'').replace(/<think>[\\s\\S]*?<\\/think>/g,'').trim();\nconst out = it => { const m = it?.json?.choices?.[0]?.message || {}; return clean(m.content || m.reasoning_content || ''); };\nconst rows = $('5 No reply in 5 days?').all();\nreturn $input.all().map((it, i) => ({ json: { row_number: rows[i].json.row_number, follow_up: out(it), status: 'Follow up' } }));"
+      },
+      "id": "b157fb43-964c-4d1b-a02a-c96fad1b9b01",
+      "name": "5 Put the follow-up in the sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        976
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Your settings').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ]
+        },
+        "options": {}
+      },
+      "id": "b4f7c353-6a80-4f54-bf18-478ee0bcb6a7",
+      "name": "5 Update the row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1376,
+        976
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nujeb0P0VjH3N0ua",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// the 8 am run does the weekly lesson only on Sundays (India time)\nreturn $now.setZone('Asia/Kolkata').weekday === 7 ? [{ json: {} }] : [];"
+      },
+      "id": "45d2870e-ee7d-43ef-b273-5a693544e8c7",
+      "name": "7 Is it Sunday?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Your settings').first().json.sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "options": {}
+      },
+      "id": "715153cd-8229-46ef-bf33-3744d4081f7c",
+      "name": "7 Read the sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        1296
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nujeb0P0VjH3N0ua",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ String($('Your settings').first().json.nvidia_key).trim() }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Your settings').first().json.model, max_tokens: 600, temperature: 0.3, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: `My job applications (title, company, score, replied?):\\n${$input.all().map(r => r.json.title + ' | ' + r.json.company + ' | ' + r.json.score + ' | ' + (r.json.replied ? 'REPLIED' : 'no reply')).join('\\n')}\\nIn 5 short bullet points: which kinds of jobs and companies replied, and what to pick more or less of next week.` }] }) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "id": "bac907f9-1f3c-4c2e-9f00-32cb86f1c06b",
+      "name": "7 AI: who replied, and why",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        944,
+        1296
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const clean = t => String(t||'').replace(/<think>[\\s\\S]*?<\\/think>/g,'').trim();\nconst out = it => { const m = it?.json?.choices?.[0]?.message || {}; return clean(m.content || m.reasoning_content || ''); };\nconst d = $getWorkflowStaticData('global');\nd.lessons = out($input.first()).slice(0, 1500);\nreturn [{ json: { lessons: d.lessons } }];"
+      },
+      "id": "5de357f7-4872-4434-8688-a1c8671d4e39",
+      "name": "7 Teach node 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 💼 AI job-search agent (NVIDIA Nemotron)\nEvery morning 8 AM IST: Adzuna jobs (max_days_old in settings) → Nemotron scores vs resume → top N → tailored resume + recruiter message → Google Sheet. Rows marked **Applied** with no reply after N days get a follow-up. Sundays: weekly lessons.\n\n**Credentials:** Adzuna = Query Auth `app_key`. NVIDIA = Header Auth, Name `Authorization`, Value `Bearer nvapi-...`. Google Sheets = OAuth2.\nSheet tab `Jobs`, columns: date, score, title, company, place, link, why, resume, message, status, applied_on, replied, follow_up.\nModel id is set in 'Your settings' → `model`.",
+        "height": 470,
+        "width": 640,
+        "color": 4
+      },
+      "id": "05146b70-565e-4d4f-9158-7bd75a6fd49f",
+      "name": "Note 20",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every morning at 8": {
+      "main": [
+        [
+          {
+            "node": "Your settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (test)": {
+      "main": [
+        [
+          {
+            "node": "Your settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your settings": {
+      "main": [
+        [
+          {
+            "node": "1 New fresher jobs (last 24 h)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "5 Read the sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "7 Is it Sunday?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1 New fresher jobs (last 24 h)": {
+      "main": [
+        [
+          {
+            "node": "1 Clean the list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1 Clean the list": {
+      "main": [
+        [
+          {
+            "node": "2 AI: score each job vs my resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2 AI: score each job vs my resume": {
+      "main": [
+        [
+          {
+            "node": "2 Keep the top 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2 Keep the top 10": {
+      "main": [
+        [
+          {
+            "node": "3 AI: rewrite my resume for this job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3 AI: rewrite my resume for this job": {
+      "main": [
+        [
+          {
+            "node": "4 AI: write the recruiter message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4 AI: write the recruiter message": {
+      "main": [
+        [
+          {
+            "node": "6 Make the sheet row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6 Make the sheet row": {
+      "main": [
+        [
+          {
+            "node": "6 Track it all in one sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 Read the sheet": {
+      "main": [
+        [
+          {
+            "node": "5 No reply in 5 days?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 No reply in 5 days?": {
+      "main": [
+        [
+          {
+            "node": "5 AI: write the follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 AI: write the follow-up": {
+      "main": [
+        [
+          {
+            "node": "5 Put the follow-up in the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5 Put the follow-up in the sheet": {
+      "main": [
+        [
+          {
+            "node": "5 Update the row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7 Is it Sunday?": {
+      "main": [
+        [
+          {
+            "node": "7 Read the sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7 Read the sheet": {
+      "main": [
+        [
+          {
+            "node": "7 AI: who replied, and why",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7 AI: who replied, and why": {
+      "main": [
+        [
+          {
+            "node": "7 Teach node 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Kolkata"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "01220e0b8d5dcdd5b6aa31f2d292a5eaa1e59e374242610208440a17036947fb"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
